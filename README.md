@@ -1,243 +1,221 @@
-# MLOps Lab 01 — From Notebook to Production-Ready System
+# MLOps Lab 01 - Customer Churn Pipeline
 
-A complete end-to-end MLOps pipeline for customer churn prediction, covering data preparation, model training, evaluation, versioning, API deployment, drift detection, and model rollback.
+An end-to-end MLOps lab that turns a synthetic customer-churn experiment into a reproducible pipeline. The project covers data generation, preprocessing, model training, held-out evaluation, registration, REST serving, drift monitoring, and local model rollback.
 
-## 1. Project Overview
+## Overview
 
-The objective of this project is to transform a machine learning experiment into a reproducible and maintainable system.
+The pipeline uses a **Logistic Regression** model to predict whether a customer will churn (`1`) or remain active (`0`).
 
-The project implements an end-to-end workflow that automates the main stages of the machine learning lifecycle:
+Main stages:
 
-- Data generation and preparation
-- Data quality validation
-- Model training and threshold optimization
-- Model evaluation
-- Model registration and promotion
-- Prediction serving through a REST API
-- Prediction logging and data drift monitoring
-- Model rollback
+1. Generate a deterministic synthetic dataset.
+2. Clean the data and run basic quality checks.
+3. Split the data into train, validation, and test sets.
+4. Train a preprocessing and classification pipeline.
+5. Optimize the decision threshold on validation data.
+6. Evaluate the candidate on held-out test data.
+7. Promote the candidate only when it passes the configured gate.
+8. Serve the active model through a FastAPI service.
+9. Monitor recent predictions for numerical feature drift.
+10. Restore an earlier accepted model when needed.
 
-## 2. Architecture
+## Architecture
 
 ```text
-              DATA
-               |
-               v
-       Data Generation
-               |
-               v
-       Data Preparation
-       & Quality Checks
-               |
-               v
-        Train / Val / Test
-               |
-               v
-         Model Training
-               |
-               v
-        Model Evaluation
-               |
-               v
-       Registration Gate
-               |
-        +------+------+
-        |             |
-     Accepted      Rejected
-        |
-        v
-   Model Registry
-        |
-        v
-   FastAPI Serving
-        |
-        v
-     Predictions
-        |
-        v
-   Prediction Logs
-        |
-        v
-   Drift Detection
-        |
-        v
-    Model Rollback
+raw.csv
+  -> generate_data.py
+  -> prepare_data.py
+  -> train.py
+       -> candidate.joblib
+       -> candidate.json
+  -> evaluate.py
+       -> reports/metrics.json
+  -> register.py
+       -> versioned model + registry metadata
+  -> FastAPI /predict
+       -> logs/predictions.log
+       -> monitor_drift.py
+
+rollback.py -> restore an accepted model
 ```
 
-## 3. Project Structure
+## Project Structure
 
 ```text
 mlops-lab-01/
-│
 ├── src/
-│   ├── generate_data.py
-│   ├── prepare_data.py
-│   ├── pipeline_utils.py
-│   ├── train.py
-│   ├── evaluate.py
-│   ├── register.py
-│   ├── api.py
-│   ├── drift_check.py
-│   └── rollback.py
-│
+│   ├── generate_data.py       # Synthetic data generation
+│   ├── prepare_data.py        # Cleaning and quality checks
+│   ├── pipeline_utils.py      # Shared paths and JSON utilities
+│   ├── train.py               # Training and threshold selection
+│   ├── evaluate.py            # Held-out test evaluation
+│   ├── register.py            # Registration gate and promotion
+│   ├── api.py                 # FastAPI inference service
+│   ├── monitor_drift.py       # Z-score drift monitoring
+│   └── rollback.py            # Restore a registered model
 ├── data/
-│   ├── raw/
-│   ├── processed/
-│   └── splits/
-│       ├── train.csv
-│       ├── validation.csv
-│       └── test.csv
-│
-├── models/
-│   ├── candidate.joblib
-│   └── model.joblib
-│
-├── registry/
-│   ├── candidate.json
-│   ├── metadata.json
-│   ├── current_model.json
-│   ├── current_model.txt
-│   └── train_stats.json
-│
-├── reports/
-│   └── metrics.json
-│
-├── logs/
-│   └── predictions.log
-│
-├── requirements.txt
-├── .gitignore
+│   ├── raw.csv
+│   ├── processed.csv
+│   └── splits/                # Train, validation, and test splits
+├── models/                    # Candidate and versioned model files
+├── registry/                  # Candidate, metadata, and active-model state
+├── reports/                   # Evaluation metrics
+├── logs/                      # Prediction JSON lines
 └── README.md
 ```
 
-## 4. Technologies
+## Technologies
 
 | Technology | Purpose |
 |---|---|
-| Python | Main programming language |
-| Scikit-learn | Machine learning and preprocessing |
-| Pandas / NumPy | Data manipulation |
+| Python 3.10+ | Runtime |
+| Pandas / NumPy | Data processing |
+| Scikit-learn | Preprocessing and classification |
 | Joblib | Model serialization |
-| FastAPI | REST API for predictions |
-| Pydantic | Input validation |
+| FastAPI / Pydantic | API and request validation |
 | Uvicorn | ASGI server |
 
-## 5. Pipeline Workflow
+## Setup
 
-### Step 1 — Data Generation and Preparation
-
-Generate the dataset, prepare the features, perform data quality checks, and split the data into:
-
-- Training set: 60%
-- Validation set: 15%
-- Test set: 25%
-
-### Step 2 — Model Training
-
-Train a classification pipeline using:
-
-- `StandardScaler` for numerical features.
-- `OneHotEncoder` for categorical features.
-- `LogisticRegression` as the classification algorithm.
-
-The validation set is used to optimize the classification threshold.
-
-The trained model is saved as a candidate artifact.
-
-### Step 3 — Model Evaluation
-
-Evaluate the candidate model on the independent test set.
-
-Performance metrics are stored in:
-
-```text
-reports/metrics.json
-```
-
-### Step 4 — Model Registration
-
-A registration gate determines whether the candidate model can be promoted.
-
-The model must satisfy the configured performance requirements, including the minimum F1-score and baseline comparison.
-
-Accepted models are versioned and registered.
-
-### Step 5 — Model Serving
-
-A FastAPI application exposes endpoints for health checks and churn predictions.
-
-Start the API:
-
-```bash
-uvicorn src.api:app --reload
-```
-
-API documentation:
-
-```text
-http://127.0.0.1:8000/docs
-```
-
-Available endpoints:
-
-| Endpoint | Method | Description |
-|---|---|---|
-| `/health` | GET | API health check |
-| `/predict` | POST | Generate a churn prediction |
-
-Predictions are recorded in:
-
-```text
-logs/predictions.log
-```
-
-### Step 6 — Data Drift Detection
-
-The drift monitoring module compares production input statistics with the training reference statistics.
-
-For numerical features, it uses a Z-score-based approach:
-
-\[
-Z = \frac{|\mu_{prod}-\mu_{train}|}{\sigma_{train}}
-\]
-
-An alert is triggered when the configured threshold is reached.
-
-This provides a basic mechanism for detecting changes in production data.
-
-### Step 7 — Model Rollback
-
-The rollback module allows switching the current model to a previously accepted version.
-
-It synchronizes the model alias, registry metadata, current model reference, and training reference statistics.
-
-This provides a local mechanism for restoring a previous model version.
-
-## 6. Installation and Execution
-
-### Prerequisites
-
-- Python 3.10 or later
-- pip
-- Git
-
-### Clone the repository
+### 1. Clone the repository
 
 ```bash
 git clone https://github.com/hicham-xr/mlops-lab-01.git
 cd mlops-lab-01
 ```
 
-### Create a virtual environment
+### 2. Create a virtual environment
 
-```bash
+Windows:
+
+```powershell
 python -m venv venv_mlops
-```
-
-Activate it on Windows:
-
-```bash
 venv_mlops\Scripts\activate
 ```
 
-Activate it on Linux/mac
+Linux/macOS:
+
+```bash
+python3 -m venv venv_mlops
+source venv_mlops/bin/activate
+```
+
+### 3. Install dependencies
+
+```bash
+python -m pip install --upgrade pip
+python -m pip install pandas numpy scikit-learn joblib fastapi pydantic "uvicorn[standard]"
+```
+
+## Run the Pipeline
+
+Run the following commands from the repository root:
+
+```bash
+# 1. Generate 1,200 synthetic customers (seed: 42)
+python src/generate_data.py
+
+# 2. Clean data and save train-reference statistics
+python src/prepare_data.py
+
+# 3. Train the candidate and tune the threshold on validation data
+python src/train.py --version v1 --seed 42
+
+# 4. Evaluate the candidate on the held-out test set
+python src/evaluate.py
+
+# 5. Register it if F1 >= 0.70 and it beats the baseline
+python src/register.py --gate-f1 0.70
+```
+
+The split is approximately:
+
+- 60% training
+- 15% validation
+- 25% test
+
+Key outputs:
+
+- `data/raw.csv` - generated source data
+- `data/processed.csv` - cleaned data
+- `data/splits/*.csv` - train, validation, and test splits
+- `models/candidate.joblib` - candidate model
+- `registry/candidate.json` - candidate metadata
+- `reports/metrics.json` - test metrics
+- `registry/metadata.json` - registered model history
+- `registry/current_model.txt` - active model filename
+
+## Serve Predictions
+
+Start the API after at least one model has been accepted:
+
+```bash
+uvicorn src.api:app --reload
+```
+
+Open the interactive documentation at:
+
+```text
+http://127.0.0.1:8000/docs
+```
+
+### API Endpoints
+
+| Endpoint | Method | Description |
+|---|---|---|
+| `/health` | GET | Verify API and active-model status |
+| `/predict` | POST | Return a churn prediction and probability |
+
+Example request:
+
+```json
+{
+  "tenure_months": 24,
+  "num_complaints": 2,
+  "avg_session_minutes": 30.5,
+  "plan_type": "basic",
+  "region": "EU"
+}
+```
+
+Example:
+
+```bash
+curl.exe -X POST "http://127.0.0.1:8000/predict" ^
+  -H "Content-Type: application/json" ^
+  -d "{\"tenure_months\":24,\"num_complaints\":2,\"avg_session_minutes\":30.5,\"plan_type\":\"basic\",\"region\":\"EU\"}"
+```
+
+The API creates a `request_id` when one is not supplied and also returns it in the `X-Request-ID` response header. Each prediction is appended to `logs/predictions.log` as one JSON object per line.
+
+## Monitor Data Drift
+
+After sending prediction requests, check the recent production input distributions:
+
+```bash
+python src/monitor_drift.py
+```
+
+The monitor compares the average of the last 200 numerical inputs with training-reference statistics using:
+
+```text
+z = |mean_production - mean_training| / std_training
+```
+
+A feature is reported as drifted when `z >= 2.0`. To analyze another window or threshold, edit the defaults in `src/monitor_drift.py`.
+
+## Roll Back a Model
+
+Restore the model registered immediately before the current one:
+
+```bash
+python src/rollback.py
+```
+
+Or restore a specific accepted model:
+
+```bash
+python src/rollback.py --target churn_model_<run-id>.joblib
+```
+
+Rollback synchronizes the active model file, `registry/current_model.txt`, `registry/current_model.json`, and training-reference statistics.
