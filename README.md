@@ -145,6 +145,16 @@ Key outputs:
 - `registry/metadata.json` - registered model history
 - `registry/current_model.txt` - active model filename
 
+## Reproduce the Pipeline with DVC
+
+The pipeline stages are defined in `dvc.yaml`, and `dvc.lock` records the
+parameters and dependencies used for the last run.
+
+Install DVC if it is not already available:
+
+```bash
+python -m pip install dvc
+
 ## Serve Predictions
 
 Start the API after at least one model has been accepted:
