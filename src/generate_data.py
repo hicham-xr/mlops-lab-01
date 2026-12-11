@@ -6,6 +6,8 @@ import numpy as np
 import pandas as pd
 
 
+# New changes are coming soon
+
 """
 Module de génération d'un dataset synthétique de churn client.
 
